@@ -153,7 +153,7 @@ func proxyRagHealth(w http.ResponseWriter, r *http.Request) {
 	cors(w)
 	base := os.Getenv("COFISWARM_RAG_URL")
 	if base == "" {
-		base = "http://127.0.0.1:8001"
+		base = "http://127.0.0.1:8019"
 	}
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Get(strings.TrimRight(base, "/") + "/health")
