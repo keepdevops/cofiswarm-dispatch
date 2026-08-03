@@ -10,7 +10,7 @@ package rag
 import "os"
 
 // DefaultServiceURL is the cofiswarm-rag ingest/retrieve sidecar (set COFISWARM_RAG_URL to move it).
-const DefaultServiceURL = "http://127.0.0.1:8001"
+const DefaultServiceURL = "http://127.0.0.1:8019"
 
 // Settings is the optional rag config block (mirrors the rag service's coordinator.json defaults).
 type Settings struct {
