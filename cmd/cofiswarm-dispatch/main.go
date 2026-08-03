@@ -14,6 +14,7 @@ import (
 	"github.com/keepdevops/cofiswarm-dispatch/internal/history"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/httpapi"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/session"
+	"github.com/keepdevops/cofiswarm-dispatch/internal/xdgpath"
 	"github.com/keepdevops/cofiswarm-observer-sdk/pkg/buspresence"
 )
 
@@ -31,7 +32,7 @@ func main() {
 		if v := os.Getenv("COFISWARM_VAR_LIB"); v != "" {
 			*state = filepath.Join(v, "cofiswarm", "dispatch")
 		} else {
-			*state = "/var/lib/cofiswarm/dispatch"
+			*state = xdgpath.State("dispatch")
 		}
 	}
 	sessPath := filepath.Join(*state, "sessions", "sessions.json")

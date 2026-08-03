@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/keepdevops/cofiswarm-dispatch/internal/xdgpath"
 )
 
 func Register(mux *http.ServeMux) {
@@ -36,7 +38,7 @@ func serveSwarmConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	path := os.Getenv("COFISWARM_SWARM_CONFIG")
 	if path == "" {
-		path = "/etc/cofiswarm/config/swarm-config.json"
+		path = xdgpath.Config("config", "swarm-config.json")
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
