@@ -29,11 +29,7 @@ func main() {
 	state := flag.String("state", "", "dispatch state root")
 	flag.Parse()
 	if *state == "" {
-		if v := os.Getenv("COFISWARM_VAR_LIB"); v != "" {
-			*state = filepath.Join(v, "cofiswarm", "dispatch")
-		} else {
-			*state = xdgpath.State("dispatch")
-		}
+		*state = xdgpath.State("dispatch")
 	}
 	sessPath := filepath.Join(*state, "sessions", "sessions.json")
 	histPath := filepath.Join(*state, "history", "history.json")
