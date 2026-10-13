@@ -18,11 +18,11 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/memory", serveMemory)
 	mux.HandleFunc("/api/health/agents", proxyAgentHealth)
 	mux.HandleFunc("/api/mlx/pressure", serveMlxPressure)
-	mux.HandleFunc("/api/mlx/session/clear", serveMlxSessionClear)
+	mux.HandleFunc("/api/mlx/session/clear", notImplemented("MLX session clear"))
 	mux.HandleFunc("/api/clear-cache", serveClearCache)
 	mux.HandleFunc("/api/cache", serveCache)
-	mux.HandleFunc("/api/cache/clear", serveCacheClear)
-	mux.HandleFunc("/api/cache/config", serveCacheConfig)
+	mux.HandleFunc("/api/cache/clear", notImplemented("response-cache clear"))
+	mux.HandleFunc("/api/cache/config", notImplemented("response-cache configuration"))
 	mux.HandleFunc("/api/rag/health", proxyRagHealth)
 	mux.HandleFunc("/api/logs", serveLogs)
 }
@@ -104,45 +104,9 @@ func serveMlxPressure(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func serveMlxSessionClear(w http.ResponseWriter, r *http.Request) {
-	cors(w)
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-}
-
-func serveClearCache(w http.ResponseWriter, r *http.Request) {
-	cors(w)
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "note": "kvpool eviction sprint 17+"})
-}
-
 func serveCache(w http.ResponseWriter, r *http.Request) {
 	cors(w)
 	_ = json.NewEncoder(w).Encode(map[string]any{"enabled": false, "entries": 0})
-}
-
-func serveCacheClear(w http.ResponseWriter, r *http.Request) {
-	cors(w)
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-}
-
-func serveCacheConfig(w http.ResponseWriter, r *http.Request) {
-	cors(w)
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
 func proxyRagHealth(w http.ResponseWriter, r *http.Request) {
