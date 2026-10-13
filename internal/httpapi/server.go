@@ -323,7 +323,7 @@ func (s *Server) handleArchitectStreamBody(w http.ResponseWriter, _ *http.Reques
 	_ = s.sessions.AppendRun(req.SessionID, map[string]any{
 		"run_id": req.RunID, "prompt": req.Prompt, "effective_prompt": effPrompt,
 		"followup": req.Followup, "mode": mode, "final": final,
-		"agents": map[string]string{agent: final},
+		"agents":    map[string]string{agent: final},
 		"timestamp": time.Now().UnixMilli(),
 	})
 }

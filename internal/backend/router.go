@@ -35,10 +35,10 @@ type probeStats struct {
 }
 
 type loggedDecision struct {
-	Agent       string `json:"agent"`
-	BackendName string `json:"backend"`
-	Reason      string `json:"reason"`
-	UsedFallback bool  `json:"fallback"`
+	Agent        string `json:"agent"`
+	BackendName  string `json:"backend"`
+	Reason       string `json:"reason"`
+	UsedFallback bool   `json:"fallback"`
 }
 
 // Router decides which backend serves an agent. Safe for concurrent use; replaces the legacy

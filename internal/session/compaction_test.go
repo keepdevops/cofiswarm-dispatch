@@ -41,8 +41,8 @@ func distinctWords(n int) string {
 func TestRunsToDropWeakestFirstKeepsLatest(t *testing.T) {
 	// Three runs over budget. Importance for single-output runs is entropy-dominated (norm is
 	// self-relative), so the low-diversity run is weakest and drops first; the latest is kept.
-	lowEntropy := strings.Repeat("a ", 400)              // 1 unique token -> weakest
-	highEntropy := distinctWords(400)                    // all-unique -> strongest
+	lowEntropy := strings.Repeat("a ", 400) // 1 unique token -> weakest
+	highEntropy := distinctWords(400)       // all-unique -> strongest
 	runs := []any{
 		run("r1", "p", lowEntropy),   // weakest
 		run("r2", "p", highEntropy),  // strong

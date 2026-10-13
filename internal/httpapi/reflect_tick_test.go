@@ -68,7 +68,7 @@ func TestResolveReflectorNoRegistryFlagSkipsFetch(t *testing.T) {
 	ts := rosterServer(t)
 	defer ts.Close()
 	t.Setenv("COFISWARM_AGENT_REGISTRY_URL", ts.URL) // would succeed, but...
-	t.Setenv("COFISWARM_REFLECT_NO_REGISTRY", "1")    // ...explicitly skipped
+	t.Setenv("COFISWARM_REFLECT_NO_REGISTRY", "1")   // ...explicitly skipped
 	t.Setenv("COFISWARM_REFLECT_AGENT_PORT", "8085")
 
 	_, src := resolveReflector()

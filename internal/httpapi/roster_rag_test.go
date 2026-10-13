@@ -11,7 +11,7 @@ import (
 
 func TestMergeRosterRAG(t *testing.T) {
 	roster := []agent.Agent{
-		{Name: "architect"},                                                  // no use_rag
+		{Name: "architect"}, // no use_rag
 		{Name: "programmer", UseRAG: true, RagTopK: 7, RagKinds: []string{"code"}},
 		{Name: "security", UseRAG: true, RagKinds: []string{"sec", "code"}},
 	}

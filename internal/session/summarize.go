@@ -21,7 +21,7 @@ func digestRun(run map[string]any, maxChars int) string {
 	if p := jsonString(run, "prompt"); p != "" {
 		b.WriteString("• ask: " + firstLines(p, 1, maxChars/3) + "\n")
 	}
-	outputs := agentOutputs(run) // agent strings + "_final"
+	outputs := agentOutputs(run)              // agent strings + "_final"
 	for _, sc := range rankOutputs(outputs) { // highest importance first
 		name := sc.Name
 		if name == "_final" {

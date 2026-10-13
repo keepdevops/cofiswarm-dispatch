@@ -40,13 +40,16 @@ func (m ragMemorySink) Put(kind, text, id string) error {
 // episodic watermark across restarts. The returned bool reports whether the tick was started.
 //
 // Required env to run:
-//   COFISWARM_REFLECT_ENABLED=1
-//   COFISWARM_REFLECT_AGENT_PORT=<port of the reflector inference backend>
-//   a rag URL (COFISWARM_RAG_URL / ragCfg.RetrieveURL) so distilled lessons can be stored
+//
+//	COFISWARM_REFLECT_ENABLED=1
+//	COFISWARM_REFLECT_AGENT_PORT=<port of the reflector inference backend>
+//	a rag URL (COFISWARM_RAG_URL / ragCfg.RetrieveURL) so distilled lessons can be stored
+//
 // Optional env:
-//   COFISWARM_REFLECT_INTERVAL    (Go duration, default 15m; floored at 30s by the scheduler)
-//   COFISWARM_REFLECT_MAX_EPISODES(int, default 50; 0 = all new episodes)
-//   COFISWARM_REFLECT_MODEL / _ENGINE / _NAME (reflector agent identity)
+//
+//	COFISWARM_REFLECT_INTERVAL    (Go duration, default 15m; floored at 30s by the scheduler)
+//	COFISWARM_REFLECT_MAX_EPISODES(int, default 50; 0 = all new episodes)
+//	COFISWARM_REFLECT_MODEL / _ENGINE / _NAME (reflector agent identity)
 func (s *Server) StartReflection(ctx context.Context, cursorPath string) bool {
 	if !envTruthy("COFISWARM_REFLECT_ENABLED") {
 		log.Printf("[reflect] disabled (set COFISWARM_REFLECT_ENABLED=1 to enable)")
