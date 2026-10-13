@@ -16,6 +16,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/swarm-config", serveSwarmConfig)
 	mux.HandleFunc("/api/models", serveModels)
 	mux.HandleFunc("/api/memory", serveMemory)
+	mux.HandleFunc("/api/health/agents", proxyAgentHealth)
 	mux.HandleFunc("/api/mlx/pressure", serveMlxPressure)
 	mux.HandleFunc("/api/mlx/session/clear", serveMlxSessionClear)
 	mux.HandleFunc("/api/clear-cache", serveClearCache)
@@ -81,13 +82,6 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = json.NewEncoder(w).Encode(models)
-}
-
-func serveMemory(w http.ResponseWriter, r *http.Request) {
-	cors(w)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok": true, "source": "stub", "note": "host memory via slot-manager sprint 17+",
-	})
 }
 
 func serveMlxPressure(w http.ResponseWriter, r *http.Request) {

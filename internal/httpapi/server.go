@@ -17,6 +17,7 @@ import (
 	"github.com/keepdevops/cofiswarm-dispatch/internal/kvpool"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/modes"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/prepare"
+	"github.com/keepdevops/cofiswarm-dispatch/internal/presets"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/rag"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/registry"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/session"
@@ -36,6 +37,7 @@ type Server struct {
 	agents   *agent.Client   // per-agent inference caller (ported from the monolith)
 	rag      *rag.Client     // HTTP client for the cofiswarm-rag service (sqlite-vec /retrieve)
 	ragCfg   rag.Settings    // env-derived rag settings
+	presets  *presets.Store  // optional; set via WithPresets
 }
 
 func New(sessions *session.Store, hist *history.Store, alerter Alerter) *Server {
@@ -150,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerAgentRoutes(mux)
 	s.registerRAGRoutes(mux)
 	s.registerSessionRoutes(mux)
+	s.registerPresetRoutes(mux)
 	compat.Register(mux)
 	return mux
 }

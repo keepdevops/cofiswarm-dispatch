@@ -13,6 +13,7 @@ import (
 
 	"github.com/keepdevops/cofiswarm-dispatch/internal/history"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/httpapi"
+	"github.com/keepdevops/cofiswarm-dispatch/internal/presets"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/session"
 	"github.com/keepdevops/cofiswarm-dispatch/internal/xdgpath"
 	"github.com/keepdevops/cofiswarm-observer-sdk/pkg/buspresence"
@@ -60,6 +61,11 @@ func main() {
 	}
 
 	api := httpapi.New(sessions, hist, alerter)
+	if ps, err := presets.Open(filepath.Join(*state, "presets")); err != nil {
+		log.Printf("dispatch: presets disabled: %v", err)
+	} else {
+		api.WithPresets(ps)
+	}
 	srv := &http.Server{Addr: *addr, Handler: api.Handler()}
 	go func() {
 		log.Printf("dispatch listening on %s (sessions=%d history=%d)", *addr, sessions.Count(), hist.Len())
