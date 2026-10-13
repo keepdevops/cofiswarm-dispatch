@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-STATE="${ROOT}/test/standalone/var/lib/cofiswarm/dispatch"
+STATE="${ROOT}/test/standalone/share/cofiswarm/dispatch"
 BIN="${ROOT}/bin/cofiswarm-dispatch"
 PORT=18010
 [[ -x "$BIN" ]] || { echo "missing $BIN — run make build"; exit 1; }
