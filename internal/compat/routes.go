@@ -3,9 +3,9 @@ package compat
 import (
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -56,29 +56,33 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET only", http.StatusMethodNotAllowed)
 		return
 	}
+	// The deploy renders the catalog with this host's model paths; there is no default location.
 	manifest := os.Getenv("COFISWARM_MODELS_MANIFEST")
 	if manifest == "" {
-		home := os.Getenv("HOME")
-		if home != "" {
-			manifest = filepath.Join(home, "cofiswarm", "repos", "cofiswarm-models", "catalog", "manifest.json")
-		}
+		log.Printf("dispatch: /api/models: COFISWARM_MODELS_MANIFEST is not set")
+		http.Error(w, "COFISWARM_MODELS_MANIFEST is not set", http.StatusServiceUnavailable)
+		return
 	}
-	type manifestFile struct {
+	var mf struct {
 		ServerGroups []struct {
 			Model string `json:"model"`
 		} `json:"server_groups"`
 	}
+	b, err := os.ReadFile(manifest)
+	if err == nil {
+		err = json.Unmarshal(b, &mf)
+	}
+	if err != nil {
+		log.Printf("dispatch: /api/models: models catalog %s: %v", manifest, err)
+		http.Error(w, "models catalog unreadable: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	models := []string{}
-	if b, err := os.ReadFile(manifest); err == nil {
-		var mf manifestFile
-		if json.Unmarshal(b, &mf) == nil {
-			seen := map[string]bool{}
-			for _, g := range mf.ServerGroups {
-				if g.Model != "" && !seen[g.Model] {
-					seen[g.Model] = true
-					models = append(models, g.Model)
-				}
-			}
+	seen := map[string]bool{}
+	for _, g := range mf.ServerGroups {
+		if g.Model != "" && !seen[g.Model] {
+			seen[g.Model] = true
+			models = append(models, g.Model)
 		}
 	}
 	_ = json.NewEncoder(w).Encode(models)
