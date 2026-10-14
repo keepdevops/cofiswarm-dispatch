@@ -22,7 +22,7 @@ var mlxStreamStops = []string{"<|im_end|>", "<|im_start|>", "<|eot_id|>", "<|end
 // Unlike the non-streaming caller, streaming keeps system + user as separate messages for both
 // engines. Token-count metrics (agent_metrics / token_ledger) are orthogonal monolith subsystems
 // and are not ported here.
-func (c *Client) Stream(a Agent, systemPrompt, prompt string, onChunk func(string), cancel <-chan struct{}) string {
+func (c *Client) Stream(a Agent, systemPrompt, prompt string, onChunk func(string), cancel <-chan struct{}) (string, error) {
 	routing := c.router.Resolve(a.toBackend())
 	work := a.withEngine(materializedEngine(routing.Backend))
 	if c.router.ShouldRoute(a.toBackend()) {
@@ -54,7 +54,7 @@ func (c *Client) Stream(a Agent, systemPrompt, prompt string, onChunk func(strin
 	}
 	if err != nil {
 		log.Printf("[agent_stream] %s build request: %v", a.Name, err)
-		return notResponding(a)
+		return "", fmt.Errorf("%s: build request: %w", notResponding(a), err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
@@ -62,21 +62,26 @@ func (c *Client) Stream(a Agent, systemPrompt, prompt string, onChunk func(strin
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if cancelled(cancel) {
-			return "" // deliberate cancel before any bytes — return quietly
+			return "", nil // deliberate cancel before any bytes — return quietly
 		}
 		log.Printf("[agent_stream] %s stream connect failed: %v", a.Name, err)
-		msg := notResponding(a)
-		onChunk(msg)
-		return msg
+		return "", fmt.Errorf("%s: %w", notResponding(a), err)
 	}
 	defer resp.Body.Close()
+	// A rejected request (e.g. 400 exceed_context_size_error) has no SSE body: report it rather
+	// than draining nothing into an empty "answer".
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		log.Printf("[agent_stream] %s upstream HTTP %d: %s", a.Name, resp.StatusCode, snippet)
+		return "", fmt.Errorf("agent %s (port %d): HTTP %d: %s", a.Name, a.Port, resp.StatusCode, strings.TrimSpace(string(snippet)))
+	}
 	return c.drainStream(a, resp.Body, onChunk, cancel)
 }
 
 // drainStream parses the SSE response body, invoking onChunk per token delta and returning the
 // accumulated text. Shared by the direct-HTTP and bus stream paths (the bus gateway passes the
 // backend's SSE bytes through verbatim, so the same drainer reconstructs the stream).
-func (c *Client) drainStream(a Agent, body io.Reader, onChunk func(string), cancel <-chan struct{}) string {
+func (c *Client) drainStream(a Agent, body io.Reader, onChunk func(string), cancel <-chan struct{}) (string, error) {
 	var acc strings.Builder
 	drainer := newSSEDrainer(&acc, onChunk)
 	readBuf := make([]byte, 4096)
@@ -88,6 +93,8 @@ func (c *Client) drainStream(a Agent, body io.Reader, onChunk func(string), canc
 		if rerr != nil {
 			if rerr != io.EOF && !cancelled(cancel) {
 				log.Printf("[agent_stream] %s read: %v", a.Name, rerr)
+				drainer.flush()
+				return stripTemplateLeakage(acc.String()), fmt.Errorf("agent %s: stream read: %w", a.Name, rerr)
 			}
 			break
 		}
@@ -96,7 +103,7 @@ func (c *Client) drainStream(a Agent, body io.Reader, onChunk func(string), canc
 		}
 	}
 	drainer.flush()
-	return stripTemplateLeakage(acc.String())
+	return stripTemplateLeakage(acc.String()), nil
 }
 
 func cancelled(cancel <-chan struct{}) bool {

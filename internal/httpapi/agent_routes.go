@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/keepdevops/cofiswarm-dispatch/internal/agent"
@@ -76,20 +77,50 @@ func (s *Server) handleAgentStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
 	sys := body.SystemPrompt
 	if sys == "" {
 		sys = body.Agent.SystemPrompt
 	}
+	// SSE headers go out with the first token, so a call that fails before any token can still
+	// answer 502 like /api/agent/call instead of a 200 stream whose only "delta" is the error.
+	started := false
 	onChunk := func(tok string) {
-		frame, _ := json.Marshal(map[string]string{"delta": tok})
-		_, _ = w.Write([]byte("data: "))
-		_, _ = w.Write(frame)
-		_, _ = w.Write([]byte("\n\n"))
-		flusher.Flush()
+		if !started {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			started = true
+		}
+		writeFrame(w, flusher, map[string]string{"delta": tok})
 	}
-	s.agents.Stream(body.Agent, sys, body.Prompt, onChunk, r.Context().Done())
+	_, err := s.agents.Stream(body.Agent, sys, body.Prompt, onChunk, r.Context().Done())
+	if err != nil && !started {
+		log.Printf("httpapi: /api/agent/stream %s: %v", body.Agent.Name, err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]any{"agent": body.Agent.Name, "ok": false, "error": err.Error()})
+		return
+	}
+	if !started { // cancelled, or an empty completion: still a well-formed stream
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	if err != nil {
+		log.Printf("httpapi: /api/agent/stream %s failed mid-stream: %v", body.Agent.Name, err)
+		writeFrame(w, flusher, map[string]string{"error": err.Error()})
+	}
 	_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	flusher.Flush()
+}
+
+// writeFrame writes one SSE data frame and flushes it.
+func writeFrame(w http.ResponseWriter, f http.Flusher, v any) {
+	frame, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("httpapi: encode SSE frame: %v", err)
+		return
+	}
+	_, _ = w.Write([]byte("data: "))
+	_, _ = w.Write(frame)
+	_, _ = w.Write([]byte("\n\n"))
+	f.Flush()
 }

@@ -44,7 +44,7 @@ func TestStreamAccumulatesDeltasInOrder(t *testing.T) {
 	c, port := clientTo(t, ts)
 
 	var got []string
-	out := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port, MaxTokens: 64},
+	out, _ := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port, MaxTokens: 64},
 		"sys", "hi", func(s string) { got = append(got, s) }, nil)
 
 	if out != "Hello, world" {
@@ -63,7 +63,7 @@ func TestStreamMlxShapingNoCachePrompt(t *testing.T) {
 	ts := sseServer(t, []string{"ok"}, &body)
 	defer ts.Close()
 	c, port := clientTo(t, ts)
-	c.Stream(Agent{Name: "m", Engine: "mlx", Model: "x-mlx", Port: port}, "sys", "hi", func(string) {}, nil)
+	_, _ = c.Stream(Agent{Name: "m", Engine: "mlx", Model: "x-mlx", Port: port}, "sys", "hi", func(string) {}, nil)
 	if _, ok := body["cache_prompt"]; ok {
 		t.Error("mlx stream must not send cache_prompt")
 	}
@@ -76,19 +76,37 @@ func TestStreamTemplateLeakStripped(t *testing.T) {
 	ts := sseServer(t, []string{"answer", "<|im_end|>", "junk"}, nil)
 	defer ts.Close()
 	c, port := clientTo(t, ts)
-	out := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port}, "", "p", func(string) {}, nil)
+	out, _ := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port}, "", "p", func(string) {}, nil)
 	if out != "answer" {
 		t.Fatalf("leak not stripped: %q", out)
 	}
 }
 
-func TestStreamConnectFailureEmitsNotResponding(t *testing.T) {
+func TestStreamConnectFailureIsAnError(t *testing.T) {
 	c := NewClient(backend.New())
-	var got string
-	out := c.Stream(Agent{Name: "ghost", Engine: "llama", Model: "x.gguf", Port: 1}, "", "p",
-		func(s string) { got = s }, nil)
-	if !strings.Contains(out, "ghost") || !strings.Contains(out, "not responding") || got != out {
-		t.Fatalf("expected not-responding via onChunk, out=%q chunk=%q", out, got)
+	chunks := 0
+	out, err := c.Stream(Agent{Name: "ghost", Engine: "llama", Model: "x.gguf", Port: 1}, "", "p",
+		func(string) { chunks++ }, nil)
+	if err == nil || !strings.Contains(err.Error(), "ghost") || !strings.Contains(err.Error(), "not responding") {
+		t.Fatalf("want a not-responding error, got %v", err)
+	}
+	if out != "" || chunks != 0 {
+		t.Fatalf("a failure must not be emitted as model text: out=%q chunks=%d", out, chunks)
+	}
+}
+
+// A rejected request (llama-server's 400 for an over-long prompt) is an error, not an empty answer.
+func TestStreamUpstreamHTTPErrorIsAnError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"type":"exceed_context_size_error"}}`))
+	}))
+	defer ts.Close()
+	c, port := clientTo(t, ts)
+	_, err := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port}, "", "p",
+		func(string) { t.Error("no chunk expected") }, nil)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 400") || !strings.Contains(err.Error(), "exceed_context_size_error") {
+		t.Fatalf("want an HTTP 400 error carrying the body, got %v", err)
 	}
 }
 
@@ -113,7 +131,7 @@ func TestStreamCancelReturnsQuietly(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		close(cancel)
 	}()
-	out := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port}, "", "p",
+	out, _ := c.Stream(Agent{Name: "a", Engine: "llama", Model: "x.gguf", Port: port}, "", "p",
 		func(s string) { mu.Lock(); chunks = append(chunks, s); mu.Unlock() }, cancel)
 
 	// Whatever streamed before cancel is kept; no not-responding message injected.

@@ -81,7 +81,7 @@ func TestStreamOverBus(t *testing.T) {
 	a := Agent{Name: "coder", Engine: "llama", Port: 8086, MaxTokens: 64}
 
 	var streamed strings.Builder
-	full := c.Stream(a, "sys", "hi", func(s string) { streamed.WriteString(s) }, nil)
+	full, _ := c.Stream(a, "sys", "hi", func(s string) { streamed.WriteString(s) }, nil)
 	if full != "abc" {
 		t.Fatalf("Stream over bus = %q, want abc", full)
 	}
