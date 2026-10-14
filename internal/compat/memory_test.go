@@ -28,12 +28,18 @@ func stubRoster(t *testing.T, roster []agent.Agent) {
 	t.Cleanup(func() { rosterFn, weightCache = oldR, oldC })
 }
 
-// TestServeMemoryCountsModelWeightsAndSwap drives /api/memory against a fake agent-registry
-// and a fake llama server whose model file is real, and checks demand = used + swap + weights.
-func TestServeMemoryCountsModelWeightsAndSwap(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("unsupported OS")
-	}
+// stubPinned replaces the host's pinned-memory reading.
+func stubPinned(t *testing.T, n uint64, err error) {
+	t.Helper()
+	old := pinnedFn
+	pinnedFn = func() (uint64, error) { return n, err }
+	t.Cleanup(func() { pinnedFn = old })
+}
+
+// fakeWeights serves a fake agent-registry roster and a fake llama server whose model file is
+// real (0.75 GiB), shared by two llama agents, plus an MLX agent whose weights are not counted.
+func fakeWeights(t *testing.T) {
+	t.Helper()
 	model := filepath.Join(t.TempDir(), "m.gguf")
 	if err := os.WriteFile(model, make([]byte, 3<<28), 0o644); err != nil { // 0.75 GiB, sparse-ish
 		t.Fatal(err)
@@ -41,7 +47,7 @@ func TestServeMemoryCountsModelWeightsAndSwap(t *testing.T) {
 	llama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"model_path":%q}`, model)
 	}))
-	defer llama.Close()
+	t.Cleanup(llama.Close)
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(llama.URL, "http://"))
 	p, _ := strconv.Atoi(port)
 	stubRoster(t, []agent.Agent{
@@ -50,13 +56,29 @@ func TestServeMemoryCountsModelWeightsAndSwap(t *testing.T) {
 	})
 	t.Setenv("COFISWARM_AGENT_HOST", "127.0.0.1")
 
+}
+
+// getMemory calls /api/memory and returns the decoded body and a numeric-field accessor.
+func getMemory(t *testing.T) (map[string]any, func(string) float64) {
+	t.Helper()
 	rr := httptest.NewRecorder()
 	serveMemory(rr, httptest.NewRequest(http.MethodGet, "/api/memory", nil))
 	var got map[string]any
 	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
 		t.Fatalf("%v: %s", err, rr.Body)
 	}
-	f := func(k string) float64 { v, _ := got[k].(float64); return v }
+	return got, func(k string) float64 { v, _ := got[k].(float64); return v }
+}
+
+// TestServeMemoryCountsModelWeightsAndSwap: with nothing pinned (idle Metal servers, or Linux
+// without --mlock) every weight byte is outside used, so demand = used + swap + weights.
+func TestServeMemoryCountsModelWeightsAndSwap(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("unsupported OS")
+	}
+	fakeWeights(t)
+	stubPinned(t, 0, nil)
+	got, f := getMemory(t)
 	if got["ok"] != true || got["demand_complete"] != true {
 		t.Fatalf("want ok and a complete demand: %v", got)
 	}

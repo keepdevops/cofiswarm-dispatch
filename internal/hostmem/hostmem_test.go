@@ -84,3 +84,42 @@ func TestParseMeminfoSwap(t *testing.T) {
 		t.Fatalf("got %+v", m)
 	}
 }
+
+func TestParseGPUInUse(t *testing.T) {
+	out := `+-o AGXAcceleratorG15X  <class AGXAcceleratorG15X>
+    "PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=27449147392,"In use system memory"=12931629056}`
+	if n, err := parseGPUInUse(out); err != nil || n != 12931629056 {
+		t.Fatalf("got %d, %v", n, err)
+	}
+	if _, err := parseGPUInUse(`"In use system memory (driver)"=5`); err == nil {
+		t.Fatal("want an error when only the (driver) statistic is present")
+	}
+}
+
+func TestParseMlocked(t *testing.T) {
+	if n, err := parseMlocked("MemTotal: 100 kB\nMlocked:        2048 kB\n"); err != nil || n != 2048*1024 {
+		t.Fatalf("got %d, %v", n, err)
+	}
+	if _, err := parseMlocked("MemTotal: 100 kB\n"); err == nil {
+		t.Fatal("want an error without an Mlocked line")
+	}
+}
+
+// Pinned must read on both supported OSes and never exceed physical memory.
+func TestPinnedOnThisHost(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("unsupported OS")
+	}
+	p, err := Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p > m.Total {
+		t.Fatalf("pinned %d exceeds total %d", p, m.Total)
+	}
+	t.Logf("pinned %.2f GB of %.2f GB", float64(p)/1e9, float64(m.Total)/1e9)
+}

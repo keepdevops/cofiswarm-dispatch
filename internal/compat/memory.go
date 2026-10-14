@@ -24,6 +24,7 @@ func round1s(b int64) float64 { return math.Round(float64(b)/gib*10) / 10 }
 var (
 	weightCache = &modelmem.Cached{TTL: 30 * time.Second}
 	rosterFn    = registry.Roster
+	pinnedFn    = hostmem.Pinned
 )
 
 // llamaPorts lists the distinct model-server ports of the roster's non-MLX agents (MLX keeps
@@ -46,9 +47,11 @@ func llamaPorts() (ports []int, ok bool) {
 //
 //	used_gb           app + wired + compressed (hostmem)
 //	swap_used_gb      process memory pushed out to swap
-//	model_weights_gb  GGUF files the running llama servers mmap (file cache, not in used)
-//	demand_gb         used + swap + model weights — what must fit in RAM to run without
-//	                  swapping or re-reading weights from disk
+//	model_weights_gb  GGUF files the running llama servers mmap
+//	weights_in_used_gb  the part of those weights already inside used: min(weights, pinned),
+//	                  pinned = GPU-wired pool (macOS) or Mlocked (Linux) — see hostmem.Pinned
+//	demand_gb         used + swap + weights not already in used — what must fit in RAM to
+//	                  run without swapping or re-reading weights from disk
 //	headroom_gb       total - demand (negative = over-committed)
 //	demand_complete   false when part of the demand could not be measured (see errors)
 //
@@ -80,12 +83,23 @@ func serveMemory(w http.ResponseWriter, _ *http.Request) {
 	for _, mm := range wts.Models {
 		models = append(models, map[string]any{"port": mm.Port, "path": mm.Path, "gb": round1s(mm.Bytes)})
 	}
-	demand := int64(m.Used) + int64(m.SwapUsed) + wts.Bytes
+	// Weights wired by the GPU (or mlocked) are already in Used; add only the rest. Without
+	// the pinned figure, count them all — an overstatement, flagged via demand_complete.
+	var inUsed int64
+	pinned, perr := pinnedFn()
+	if perr != nil {
+		errs = append(errs, "pinned memory unknown, weights may be counted twice: "+perr.Error())
+		log.Printf("compat: /api/memory: %v", perr)
+	} else {
+		inUsed = min(int64(pinned), wts.Bytes)
+	}
+	demand := int64(m.Used) + int64(m.SwapUsed) + wts.Bytes - inUsed
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok": true, "source": "host",
 		"total_gb": round1(m.Total), "used_gb": round1(m.Used), "free_gb": round1(m.Free),
 		"swap_total_gb": round1(m.SwapTotal), "swap_used_gb": round1(m.SwapUsed),
 		"model_weights_gb": round1s(wts.Bytes), "models": models, "models_down": wts.Down,
+		"pinned_gb": round1(pinned), "weights_in_used_gb": round1s(inUsed),
 		"demand_gb": round1s(demand), "headroom_gb": round1s(int64(m.Total) - demand),
 		"demand_complete": len(errs) == 0, "errors": errs,
 	})

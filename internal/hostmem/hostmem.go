@@ -7,11 +7,11 @@
 //   - Linux: MemTotal − MemAvailable (host RAM only; discrete VRAM is a
 //     different pool and is not added here).
 //
-// Used is NOT the whole demand. llama.cpp memory-maps model files: on Apple Silicon
-// the weights the GPU reads are file-backed pages ("file cache"), not wired and not in
-// Used — measured: five models loaded, wired 3.1 GB, Used 15.5 GB, ~16 GB of weights
-// outside it. Swap is outside it too. /api/memory adds both (see compat) to report
-// demand; do not treat Used alone as "how full the machine is".
+// Used is NOT the whole demand. llama.cpp memory-maps model files, and where those pages
+// sit depends on the server's activity: on Apple Silicon a working server's weights are wired
+// by the Metal driver (inside Used) and an idle one's are file cache (outside Used); on Linux
+// they are page cache unless --mlock'ed. Swap is outside Used too. /api/memory (see compat)
+// adds swap and the weights not already inside Used — Pinned measures that overlap.
 package hostmem
 
 import (
