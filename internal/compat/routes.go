@@ -69,7 +69,9 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 			Engine string `json:"engine"`
 			Model  string `json:"model"`
 			Server struct {
-				Parallel int `json:"parallel"`
+				Parallel   int `json:"parallel"`
+				CtxPerSlot int `json:"ctx_per_slot"`
+				CtxCap     int `json:"ctx_cap"`
 			} `json:"server"`
 		} `json:"server_groups"`
 	}
@@ -88,6 +90,7 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		Path    string `json:"path"`
 		Backend string `json:"backend"`
 		Slots   int    `json:"slots,omitempty"` // catalog server.parallel; 0 when the group has none
+		Ctx     int    `json:"ctx,omitempty"`   // catalog -c: ctx_per_slot×parallel, capped
 	}
 	models := []model{}
 	seen := map[string]bool{}
@@ -95,10 +98,22 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		if g.Model != "" && !seen[g.Model] {
 			seen[g.Model] = true
 			name := strings.TrimSuffix(filepath.Base(g.Model), ".gguf")
-			models = append(models, model{Name: name, Path: g.Model, Backend: g.Engine, Slots: g.Server.Parallel})
+			models = append(models, model{Name: name, Path: g.Model, Backend: g.Engine,
+				Slots: g.Server.Parallel, Ctx: catalogCtx(g.Server.Parallel, g.Server.CtxPerSlot, g.Server.CtxCap)})
 		}
 	}
 	_ = json.NewEncoder(w).Encode(models)
+}
+
+func catalogCtx(parallel, ctxPerSlot, ctxCap int) int {
+	if parallel <= 0 || ctxPerSlot <= 0 {
+		return 0
+	}
+	ctx := ctxPerSlot * parallel
+	if ctxCap > 0 && ctx > ctxCap {
+		return ctxCap
+	}
+	return ctx
 }
 
 func serveMlxPressure(w http.ResponseWriter, r *http.Request) {
