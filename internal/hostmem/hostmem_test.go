@@ -57,3 +57,30 @@ func TestReadOnThisHost(t *testing.T) {
 		t.Fatalf("implausible snapshot %+v", m)
 	}
 }
+
+func TestParseSwapUsage(t *testing.T) {
+	total, used, err := parseSwapUsage("total = 3072.00M  used = 1718.81M  free = 1353.19M  (encrypted)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	usedMiB := 1718.81 // a variable: a non-integer constant can't convert to uint64
+	if total != 3072<<20 || used != uint64(usedMiB*(1<<20)) {
+		t.Fatalf("total=%d used=%d", total, used)
+	}
+	if _, _, err := parseSwapUsage("total = 0.00M  used = 0.00M  free = 0.00M"); err != nil {
+		t.Fatalf("no swap must parse as zero: %v", err)
+	}
+	if _, _, err := parseSwapUsage("garbage"); err == nil {
+		t.Fatal("expected an error for unrecognised output")
+	}
+}
+
+func TestParseMeminfoSwap(t *testing.T) {
+	m, err := parseMeminfo("MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 2000000 kB\nSwapFree: 500000 kB\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.SwapTotal != 2000000*1024 || m.SwapUsed != 1500000*1024 {
+		t.Fatalf("got %+v", m)
+	}
+}

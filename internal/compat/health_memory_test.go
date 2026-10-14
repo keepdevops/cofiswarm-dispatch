@@ -12,6 +12,7 @@ func TestServeMemoryReportsHost(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skip("unsupported OS")
 	}
+	stubRoster(t, nil) // no roster: weights uncounted, but host numbers must still be real
 	rr := httptest.NewRecorder()
 	serveMemory(rr, httptest.NewRequest(http.MethodGet, "/api/memory", nil))
 	var got map[string]any
@@ -20,7 +21,8 @@ func TestServeMemoryReportsHost(t *testing.T) {
 	}
 	total, _ := got["total_gb"].(float64)
 	used, _ := got["used_gb"].(float64)
-	if got["ok"] != true || got["source"] != "host" || total <= 0 || used <= 0 || used > total {
+	if got["ok"] != true || got["source"] != "host" || total <= 0 || used <= 0 || used > total ||
+		got["demand_complete"] != false {
 		t.Fatalf("implausible /api/memory: %v", got)
 	}
 }

@@ -4,7 +4,14 @@
 // "Used" follows what the OS reports as memory in use, not a sum over agents:
 //   - macOS: app memory + wired + compressed, i.e. (anonymous − purgeable + wired +
 //     compressor-occupied) pages — the Activity Monitor "Memory Used" figure.
-//   - Linux: MemTotal − MemAvailable.
+//   - Linux: MemTotal − MemAvailable (host RAM only; discrete VRAM is a
+//     different pool and is not added here).
+//
+// Used is NOT the whole demand. llama.cpp memory-maps model files: on Apple Silicon
+// the weights the GPU reads are file-backed pages ("file cache"), not wired and not in
+// Used — measured: five models loaded, wired 3.1 GB, Used 15.5 GB, ~16 GB of weights
+// outside it. Swap is outside it too. /api/memory adds both (see compat) to report
+// demand; do not treat Used alone as "how full the machine is".
 package hostmem
 
 import (
@@ -20,7 +27,8 @@ import (
 
 // Mem is a host memory snapshot in bytes.
 type Mem struct {
-	Total, Used, Free uint64
+	Total, Used, Free   uint64
+	SwapTotal, SwapUsed uint64 // swap file usage; not part of Used
 }
 
 // Read returns the current host memory snapshot.
@@ -52,7 +60,18 @@ func readDarwin() (Mem, error) {
 	if err != nil {
 		return Mem{}, fmt.Errorf("vm_stat: %w", err)
 	}
-	return parseVMStat(string(vm), total)
+	m, err := parseVMStat(string(vm), total)
+	if err != nil {
+		return Mem{}, err
+	}
+	sw, err := exec.Command("sysctl", "-n", "vm.swapusage").Output()
+	if err != nil {
+		return Mem{}, fmt.Errorf("sysctl vm.swapusage: %w", err)
+	}
+	if m.SwapTotal, m.SwapUsed, err = parseSwapUsage(string(sw)); err != nil {
+		return Mem{}, err
+	}
+	return m, nil
 }
 
 var pageSizeRE = regexp.MustCompile(`page size of (\d+) bytes`)
@@ -109,5 +128,10 @@ func parseMeminfo(s string) (Mem, error) {
 	if !okT || !okA || avail > total {
 		return Mem{}, fmt.Errorf("/proc/meminfo: missing or inconsistent MemTotal/MemAvailable")
 	}
-	return Mem{Total: total, Used: total - avail, Free: avail}, nil
+	swapTotal, swapFree := vals["SwapTotal"], vals["SwapFree"]
+	if swapFree > swapTotal {
+		swapFree = swapTotal
+	}
+	return Mem{Total: total, Used: total - avail, Free: avail,
+		SwapTotal: swapTotal, SwapUsed: swapTotal - swapFree}, nil
 }
