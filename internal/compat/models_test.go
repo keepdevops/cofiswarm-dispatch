@@ -50,3 +50,23 @@ func TestServeModelsListsCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestServeModelsReportsCatalogSlots(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "manifest.json")
+	body := `{"server_groups":[{"engine":"llama","model":"/m/a.gguf","server":{"parallel":5}},{"engine":"mlx","model":"/m/b"}]}`
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COFISWARM_MODELS_MANIFEST", p)
+	rr := httptest.NewRecorder()
+	serveModels(rr, httptest.NewRequest(http.MethodGet, "/api/models", nil))
+	var got []struct {
+		Slots int `json:"slots"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil || len(got) != 2 {
+		t.Fatalf("got %d %s", rr.Code, rr.Body)
+	}
+	if got[0].Slots != 5 || got[1].Slots != 0 {
+		t.Fatalf("slots = %d, %d; want 5, 0", got[0].Slots, got[1].Slots)
+	}
+}

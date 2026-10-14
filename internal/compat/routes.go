@@ -68,6 +68,9 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		ServerGroups []struct {
 			Engine string `json:"engine"`
 			Model  string `json:"model"`
+			Server struct {
+				Parallel int `json:"parallel"`
+			} `json:"server"`
 		} `json:"server_groups"`
 	}
 	b, err := os.ReadFile(manifest)
@@ -84,6 +87,7 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		Path    string `json:"path"`
 		Backend string `json:"backend"`
+		Slots   int    `json:"slots,omitempty"` // catalog server.parallel; 0 when the group has none
 	}
 	models := []model{}
 	seen := map[string]bool{}
@@ -91,7 +95,7 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		if g.Model != "" && !seen[g.Model] {
 			seen[g.Model] = true
 			name := strings.TrimSuffix(filepath.Base(g.Model), ".gguf")
-			models = append(models, model{Name: name, Path: g.Model, Backend: g.Engine})
+			models = append(models, model{Name: name, Path: g.Model, Backend: g.Engine, Slots: g.Server.Parallel})
 		}
 	}
 	_ = json.NewEncoder(w).Encode(models)

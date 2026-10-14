@@ -111,7 +111,10 @@ func TestNotRespondingMessageOnEmptyContent(t *testing.T) {
 
 func TestConnectionErrorSurfacesString(t *testing.T) {
 	c := NewClient(backend.New())
-	got := c.Call(Agent{Name: "ghost", Engine: "llama", Model: "x.gguf", Port: 1}, "p")
+	got, ok := c.CallOutcome(Agent{Name: "ghost", Engine: "llama", Model: "x.gguf", Port: 1}, "", "p", "")
+	if ok {
+		t.Fatal("connection refused must not count as the model answering")
+	}
 	if !strings.Contains(got, "Connection Error (ghost)") {
 		t.Fatalf("expected connection-error string, got %q", got)
 	}

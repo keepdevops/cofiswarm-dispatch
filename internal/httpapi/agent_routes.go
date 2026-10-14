@@ -44,8 +44,11 @@ func (s *Server) handleAgentCall(w http.ResponseWriter, r *http.Request) {
 	if sys == "" {
 		sys = body.Agent.SystemPrompt
 	}
-	text := s.agents.CallWithSystem(body.Agent, sys, body.Prompt, body.SessionID)
-	_ = json.NewEncoder(w).Encode(map[string]any{"agent": body.Agent.Name, "text": text})
+	text, ok := s.agents.CallOutcome(body.Agent, sys, body.Prompt, body.SessionID)
+	if !ok {
+		w.WriteHeader(http.StatusBadGateway)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"agent": body.Agent.Name, "text": text, "ok": ok})
 }
 
 // handleAgentStream streams one agent's completion as SSE: each token delta is a JSON frame

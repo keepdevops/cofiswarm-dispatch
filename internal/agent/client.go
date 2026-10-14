@@ -51,11 +51,20 @@ func NewClient(router *backend.Router) *Client {
 // load-failure fallback to the other backend. Errors are logged and returned as a human-readable
 // string — never silent (mirrors call_agent_impl).
 func (c *Client) Call(a Agent, prompt string) string {
-	return c.CallWithSystem(a, a.SystemPrompt, prompt, "")
+	text, _ := c.CallOutcome(a, a.SystemPrompt, prompt, "")
+	return text
 }
 
 // CallWithSystem is Call with an explicit system-prompt override and optional session id.
 func (c *Client) CallWithSystem(a Agent, systemPrompt, prompt, sessionID string) string {
+	text, _ := c.CallOutcome(a, systemPrompt, prompt, sessionID)
+	return text
+}
+
+// CallOutcome is CallWithSystem plus whether the model server actually answered.
+// ok is false for a refused connection or a non-200: the text still explains why,
+// and the HTTP route uses ok to avoid answering 200 for a call that never ran.
+func (c *Client) CallOutcome(a Agent, systemPrompt, prompt, sessionID string) (string, bool) {
 	sys := systemPrompt
 	if a.Description != "" {
 		sys = "# Role\n" + a.Description + "\n\n" + systemPrompt
@@ -87,9 +96,9 @@ func (c *Client) CallWithSystem(a Agent, systemPrompt, prompt, sessionID string)
 	}
 
 	if attempt.Text == "" {
-		return fmt.Sprintf("Agent %s (Port %d) is not responding.", a.Name, a.Port)
+		return fmt.Sprintf("Agent %s (Port %d) is not responding.", a.Name, a.Port), false
 	}
-	return attempt.Text
+	return attempt.Text, attempt.OK
 }
 
 // tryFallback re-dispatches against the other backend after a transient load failure, recording
