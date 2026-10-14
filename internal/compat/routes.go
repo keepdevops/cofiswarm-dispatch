@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -65,7 +66,8 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 	}
 	var mf struct {
 		ServerGroups []struct {
-			Model string `json:"model"`
+			Engine string `json:"engine"`
+			Model  string `json:"model"`
 		} `json:"server_groups"`
 	}
 	b, err := os.ReadFile(manifest)
@@ -77,12 +79,19 @@ func serveModels(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "models catalog unreadable: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	models := []string{}
+	// The UI's model picker shape: name, weights path, and the engine that serves it.
+	type model struct {
+		Name    string `json:"name"`
+		Path    string `json:"path"`
+		Backend string `json:"backend"`
+	}
+	models := []model{}
 	seen := map[string]bool{}
 	for _, g := range mf.ServerGroups {
 		if g.Model != "" && !seen[g.Model] {
 			seen[g.Model] = true
-			models = append(models, g.Model)
+			name := strings.TrimSuffix(filepath.Base(g.Model), ".gguf")
+			models = append(models, model{Name: name, Path: g.Model, Backend: g.Engine})
 		}
 	}
 	_ = json.NewEncoder(w).Encode(models)

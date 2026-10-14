@@ -27,15 +27,26 @@ func TestServeModelsNeedsManifest(t *testing.T) {
 
 func TestServeModelsListsCatalog(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "manifest.json")
-	body := `{"server_groups":[{"model":"/m/a.gguf"},{"model":"/m/b.gguf"},{"model":"/m/a.gguf"}]}`
+	body := `{"server_groups":[{"engine":"llama","model":"/m/a.gguf"},{"engine":"mlx","model":"/m/B-4bit"},{"engine":"llama","model":"/m/a.gguf"}]}`
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("COFISWARM_MODELS_MANIFEST", p)
 	rr := httptest.NewRecorder()
 	serveModels(rr, httptest.NewRequest(http.MethodGet, "/api/models", nil))
-	var got []string
+	var got []map[string]string
 	if rr.Code != http.StatusOK || json.Unmarshal(rr.Body.Bytes(), &got) != nil || len(got) != 2 {
 		t.Fatalf("got %d %s", rr.Code, rr.Body)
+	}
+	want := []map[string]string{
+		{"name": "a", "path": "/m/a.gguf", "backend": "llama"},
+		{"name": "B-4bit", "path": "/m/B-4bit", "backend": "mlx"},
+	}
+	for i := range want {
+		for k, v := range want[i] {
+			if got[i][k] != v {
+				t.Errorf("model %d %s = %q, want %q", i, k, got[i][k], v)
+			}
+		}
 	}
 }
